@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body {
+      width: 350px;
+      padding: 20px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      margin: 0;
+    }
+    
+    h1 {
+      font-size: 18px;
+      margin: 0 0 15px 0;
+      color: #1f2937;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    
+    .icon {
+      width: 20px;
+      height: 20px;
+      color: #3b82f6;
+    }
+    
+    p {
+      font-size: 14px;
+      line-height: 1.5;
+      color: #4b5563;
+      margin: 0 0 15px 0;
+    }
+    
+    .status {
+      background: #f3f4f6;
+      padding: 10px;
+      border-radius: 6px;
+      font-size: 13px;
+      color: #374151;
+      margin-bottom: 15px;
+    }
+    
+    .status.active {
+      background: #dbeafe;
+      color: #1e40af;
+    }
+    
+    .status.warning {
+      background: #fef3c7;
+      color: #92400e;
+    }
+    
+    .section {
+      margin-bottom: 20px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    
+    .section:last-child {
+      border-bottom: none;
+    }
+    
+    .section-title {
+      font-weight: 600;
+      font-size: 14px;
+      margin-bottom: 10px;
+      color: #1f2937;
+    }
+    
+    .form-group {
+      margin-bottom: 12px;
+    }
+    
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+      color: #374151;
+      margin-bottom: 4px;
+    }
+    
+    input {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #d1d5db;
+      border-radius: 4px;
+      font-size: 13px;
+      box-sizing: border-box;
+    }
+    
+    input:focus {
+      outline: none;
+      border-color: #3b82f6;
+    }
+    
+    button {
+      width: 100%;
+      padding: 10px;
+      background: #3b82f6;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    
+    button:hover {
+      background: #2563eb;
+    }
+    
+    button:disabled {
+      background: #9ca3af;
+      cursor: not-allowed;
+    }
+    
+    .links {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    
+    a {
+      color: #3b82f6;
+      text-decoration: none;
+      font-size: 13px;
+    }
+    
+    a:hover {
+      text-decoration: underline;
+    }
+    
+    .success-message {
+      background: #d1fae5;
+      color: #065f46;
+      padding: 10px;
+      border-radius: 6px;
+      font-size: 13px;
+      margin-top: 10px;
+    }
+    
+    .error-message {
+      background: #fee2e2;
+      color: #991b1b;
+      padding: 10px;
+      border-radius: 6px;
+      font-size: 13px;
+      margin-top: 10px;
+    }
+    
+    .footer {
+      margin-top: 20px;
+      padding-top: 15px;
+      border-top: 1px solid #e5e7eb;
+      font-size: 12px;
+      color: #6b7280;
+    }
+    
+    .configured-status {
+      background: #d1fae5;
+      color: #065f46;
+      padding: 8px 10px;
+      border-radius: 4px;
+      font-size: 12px;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <h1>
+    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M13 2L3 14h8l-1 8 10-12h-8l1-8z"/>
+    </svg>
+    Energy Info Plugin
+  </h1>
+  
+  <p>This extension displays energy information for properties on Zillow, including utility providers, rates, and EV charging costs.</p>
+  
+  <div class="status active" id="extensionStatus">
+    ✓ Extension is active
+  </div>
+  
+  <div class="section">
+    <div class="section-title">OpenEI API</div>
+    <div class="configured-status">
+      ✓ API Key Configured
+    </div>
+  </div>
+  
+  <div class="section">
+    <div class="section-title">WattTime API Setup</div>
+    <div id="wattTimeStatus" class="status warning">
+      WattTime account not configured
+    </div>
+    
+    <div id="registrationForm">
+      <div class="form-group">
+        <label for="username">Username</label>
+        <input type="text" id="username" placeholder="Choose a username">
+      </div>
+      
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input type="password" id="password" placeholder="Choose a password">
+      </div>
+      
+      <div class="form-group">
+        <label for="email">Email</label>
+        <input type="email" id="email" placeholder="your@email.com">
+      </div>
+      
+      <div class="form-group">
+        <label for="org">Organization (optional)</label>
+        <input type="text" id="org" placeholder="Your organization">
+      </div>
+      
+      <button id="registerBtn">Register WattTime Account</button>
+      
+      <div id="message"></div>
+    </div>
+  </div>
+  
+  <div class="footer">
+    Navigate to a property on Zillow.com to see energy information.
+  </div>
+  
+  <script src="popup.js"></script>
+</body>
+</html>
