@@ -379,7 +379,7 @@
   }
 
   function renderEnergyData(data) {
-    const { utility, rates, region, evCharging } = data;
+    const { utility, rates, region, evCharging, generationMix } = data;
     
     // Build utility section
     let utilityHTML = '';
@@ -407,10 +407,37 @@
       `;
     }
     
-    // Build grid region section
-    let regionHTML = '';
-    if (region) {
-      regionHTML = `
+    // Build generation mix section
+    let generationMixHTML = '';
+    if (generationMix && generationMix.available) {
+      const cleanPercent = generationMix.percentClean;
+      const cleanLevel = cleanPercent >= 70 ? 'high' : cleanPercent >= 40 ? 'medium' : 'low';
+      const cleanColor = cleanPercent >= 70 ? '#10b981' : cleanPercent >= 40 ? '#f59e0b' : '#ef4444';
+      
+      generationMixHTML = `
+        <div class="energy-section">
+          <h3>
+            <svg class="section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"/>
+              <path d="M12 2a10 10 0 0 0 0 20"/>
+            </svg>
+            Grid Cleanliness
+          </h3>
+          <div class="generation-mix">
+            <div class="region-name">Region: ${generationMix.region}</div>
+            <div class="cleanliness-bar">
+              <div class="cleanliness-label">Current Grid Cleanliness</div>
+              <div class="cleanliness-bar-bg">
+                <div class="cleanliness-bar-fill" style="width: ${cleanPercent}%; background-color: ${cleanColor}"></div>
+              </div>
+              <div class="cleanliness-percent" style="color: ${cleanColor}">${cleanPercent}% clean</div>
+            </div>
+            <div class="mix-note">Based on real-time grid emissions data from WattTime. Higher percentage indicates cleaner energy mix with lower carbon intensity.</div>
+          </div>
+        </div>
+      `;
+    } else if (region) {
+      generationMixHTML = `
         <div class="energy-section">
           <h3>
             <svg class="section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -421,7 +448,7 @@
           </h3>
           <div class="generation-mix">
             <div class="region-name">${region}</div>
-            <div class="mix-note">Real-time emissions data available via WattTime</div>
+            <div class="mix-note">Configure WattTime in extension settings to see real-time grid cleanliness data.</div>
           </div>
         </div>
       `;
@@ -506,10 +533,11 @@
           <path d="M13 2L3 14h8l-1 8 10-12h-8l1-8z"/>
         </svg>
         <h2>Energy Information</h2>
+        <button class="energy-toggle-btn" onclick="this.closest('.energy-info-card').querySelector('.energy-card-content').classList.toggle('collapsed'); this.textContent = this.closest('.energy-info-card').querySelector('.energy-card-content').classList.contains('collapsed') ? '▼' : '▲'">▲</button>
       </div>
       <div class="energy-card-content">
         ${utilityHTML}
-        ${regionHTML}
+        ${generationMixHTML}
         ${ratesHTML}
         ${evChargingHTML}
         <div class="energy-disclaimer">

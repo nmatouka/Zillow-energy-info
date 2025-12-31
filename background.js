@@ -370,11 +370,19 @@ async function getBalancingAuthority(lat, lon) {
 // Get generation mix from WattTime
 async function getGenerationMix(region) {
   try {
+    console.log('Attempting to get generation mix for region:', region);
     const token = await authenticateWattTime();
-    if (!token) return null;
+    
+    if (!token) {
+      console.log('No WattTime token available');
+      return null;
+    }
 
+    console.log('WattTime authenticated, fetching forecast data...');
+
+    // Get current data point for the region
     const response = await fetch(
-      `https://api.watttime.org/v3/historical?region=${region}&signal_type=co2_moer`,
+      `https://api.watttime.org/v3/forecast?region=${region}&signal_type=co2_moer`,
       {
         headers: {
           'Authorization': `Bearer ${token}`
@@ -382,12 +390,46 @@ async function getGenerationMix(region) {
       }
     );
 
-    if (!response.ok) throw new Error('Failed to get generation mix');
-    const data = await response.json();
+    console.log('WattTime response status:', response.status);
+
+    if (!response.ok) {
+      console.log('WattTime forecast request failed:', response.status, response.statusText);
+      const errorText = await response.text();
+      console.log('Error response:', errorText);
+      return null;
+    }
     
-    // WattTime provides emissions data; we'll need to supplement with generation mix
-    // For now, return the data structure we can work with
-    return data;
+    const data = await response.json();
+    console.log('WattTime data received:', data);
+    
+    // WattTime provides emissions intensity data
+    // We can use this to give relative information about grid cleanliness
+    if (data && data.data && data.data.length > 0) {
+      // Get current and average values
+      const currentPoint = data.data[0];
+      const allValues = data.data.map(d => d.value);
+      const avgValue = allValues.reduce((a, b) => a + b, 0) / allValues.length;
+      const minValue = Math.min(...allValues);
+      const maxValue = Math.max(...allValues);
+      
+      // Calculate relative cleanliness (0-100, higher is cleaner)
+      const relativeClean = 100 - ((currentPoint.value - minValue) / (maxValue - minValue) * 100);
+      
+      const result = {
+        available: true,
+        region: region,
+        moer: currentPoint.value,
+        percentClean: Math.round(relativeClean),
+        timestamp: currentPoint.point_time,
+        avgMoer: Math.round(avgValue)
+      };
+      
+      console.log('Generation mix result:', result);
+      return result;
+    }
+    
+    console.log('No data in WattTime response');
+    return null;
   } catch (error) {
     console.error('Error getting generation mix:', error);
     return null;
@@ -651,6 +693,43 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         request.org
       );
       sendResponse(result);
+    })();
+    return true;
+  }
+  
+  if (request.action === 'testWattTimeLogin') {
+    (async () => {
+      try {
+        // Try to authenticate with provided credentials
+        const response = await fetch('https://api.watttime.org/login', {
+          method: 'GET',
+          headers: {
+            'Authorization': 'Basic ' + btoa(`${request.username}:${request.password}`)
+          }
+        });
+
+        if (!response.ok) {
+          sendResponse({ success: false, error: 'Invalid username or password' });
+          return;
+        }
+
+        const data = await response.json();
+        
+        if (data.token) {
+          // Login successful, save credentials
+          await chrome.storage.local.set({
+            wattTimeUsername: request.username,
+            wattTimePassword: request.password
+          });
+          
+          sendResponse({ success: true });
+        } else {
+          sendResponse({ success: false, error: 'Authentication failed' });
+        }
+      } catch (error) {
+        console.error('Login test error:', error);
+        sendResponse({ success: false, error: error.message });
+      }
     })();
     return true;
   }

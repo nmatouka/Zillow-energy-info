@@ -68,6 +68,42 @@
       color: #1f2937;
     }
     
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 15px;
+      border-bottom: 2px solid #e5e7eb;
+    }
+    
+    .tab {
+      padding: 8px 12px;
+      background: none;
+      border: none;
+      border-bottom: 2px solid transparent;
+      cursor: pointer;
+      color: #6b7280;
+      font-size: 13px;
+      font-weight: 500;
+      margin-bottom: -2px;
+    }
+    
+    .tab:hover {
+      color: #3b82f6;
+    }
+    
+    .tab.active {
+      color: #3b82f6;
+      border-bottom-color: #3b82f6;
+    }
+    
+    .tab-content {
+      display: none;
+    }
+    
+    .tab-content.active {
+      display: block;
+    }
+    
     .form-group {
       margin-bottom: 12px;
     }
@@ -94,7 +130,7 @@
       border-color: #3b82f6;
     }
     
-    button {
+    button.primary {
       width: 100%;
       padding: 10px;
       background: #3b82f6;
@@ -106,11 +142,11 @@
       cursor: pointer;
     }
     
-    button:hover {
+    button.primary:hover {
       background: #2563eb;
     }
     
-    button:disabled {
+    button.primary:disabled {
       background: #9ca3af;
       cursor: not-allowed;
     }
@@ -165,6 +201,13 @@
       font-size: 12px;
       margin-top: 8px;
     }
+    
+    .info-text {
+      font-size: 12px;
+      color: #6b7280;
+      margin-bottom: 12px;
+      line-height: 1.4;
+    }
   </style>
 </head>
 <body>
@@ -194,30 +237,59 @@
       WattTime account not configured
     </div>
     
-    <div id="registrationForm">
-      <div class="form-group">
-        <label for="username">Username</label>
-        <input type="text" id="username" placeholder="Choose a username">
+    <div id="wattTimeForm">
+      <div class="tabs">
+        <button class="tab active" data-tab="login">Login</button>
+        <button class="tab" data-tab="register">Register New Account</button>
       </div>
       
-      <div class="form-group">
-        <label for="password">Password</label>
-        <input type="password" id="password" placeholder="Choose a password">
+      <!-- Login Tab -->
+      <div id="loginTab" class="tab-content active">
+        <div class="info-text">Login with your existing WattTime account credentials.</div>
+        
+        <div class="form-group">
+          <label for="loginUsername">Username</label>
+          <input type="text" id="loginUsername" placeholder="Your username">
+        </div>
+        
+        <div class="form-group">
+          <label for="loginPassword">Password</label>
+          <input type="password" id="loginPassword" placeholder="Your password">
+        </div>
+        
+        <button class="primary" id="loginBtn">Login</button>
+        
+        <div id="loginMessage"></div>
       </div>
       
-      <div class="form-group">
-        <label for="email">Email</label>
-        <input type="email" id="email" placeholder="your@email.com">
+      <!-- Register Tab -->
+      <div id="registerTab" class="tab-content">
+        <div class="info-text">Create a new WattTime account. If you already have an account, use the Login tab.</div>
+        
+        <div class="form-group">
+          <label for="username">Username</label>
+          <input type="text" id="username" placeholder="Choose a username">
+        </div>
+        
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input type="password" id="password" placeholder="Choose a password">
+        </div>
+        
+        <div class="form-group">
+          <label for="email">Email</label>
+          <input type="email" id="email" placeholder="your@email.com">
+        </div>
+        
+        <div class="form-group">
+          <label for="org">Organization (optional)</label>
+          <input type="text" id="org" placeholder="Your organization">
+        </div>
+        
+        <button class="primary" id="registerBtn">Register WattTime Account</button>
+        
+        <div id="registerMessage"></div>
       </div>
-      
-      <div class="form-group">
-        <label for="org">Organization (optional)</label>
-        <input type="text" id="org" placeholder="Your organization">
-      </div>
-      
-      <button id="registerBtn">Register WattTime Account</button>
-      
-      <div id="message"></div>
     </div>
   </div>
   

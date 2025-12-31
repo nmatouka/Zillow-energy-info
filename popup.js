@@ -1,15 +1,34 @@
 document.addEventListener('DOMContentLoaded', async function() {
+  const loginBtn = document.getElementById('loginBtn');
   const registerBtn = document.getElementById('registerBtn');
-  const messageDiv = document.getElementById('message');
+  const loginMessage = document.getElementById('loginMessage');
+  const registerMessage = document.getElementById('registerMessage');
   const wattTimeStatus = document.getElementById('wattTimeStatus');
-  const registrationForm = document.getElementById('registrationForm');
+  const wattTimeForm = document.getElementById('wattTimeForm');
+  
+  // Tab switching
+  const tabs = document.querySelectorAll('.tab');
+  tabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+      // Update tab buttons
+      tabs.forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      
+      // Update tab content
+      const tabName = tab.dataset.tab;
+      document.querySelectorAll('.tab-content').forEach(content => {
+        content.classList.remove('active');
+      });
+      document.getElementById(`${tabName}Tab`).classList.add('active');
+    });
+  });
   
   // Check WattTime configuration status
   chrome.runtime.sendMessage({ action: 'checkWattTimeStatus' }, (response) => {
     if (response.configured) {
       wattTimeStatus.className = 'status active';
       wattTimeStatus.textContent = `✓ WattTime configured (${response.username})`;
-      registrationForm.style.display = 'none';
+      wattTimeForm.style.display = 'none';
     }
   });
   
@@ -32,6 +51,44 @@ document.addEventListener('DOMContentLoaded', async function() {
     }
   });
   
+  // Handle login
+  loginBtn.addEventListener('click', async function() {
+    const username = document.getElementById('loginUsername').value.trim();
+    const password = document.getElementById('loginPassword').value.trim();
+    
+    if (!username || !password) {
+      loginMessage.innerHTML = '<div class="error-message">Please enter both username and password</div>';
+      return;
+    }
+    
+    loginBtn.disabled = true;
+    loginBtn.textContent = 'Logging in...';
+    loginMessage.innerHTML = '';
+    
+    // Test login by attempting to authenticate
+    chrome.runtime.sendMessage({
+      action: 'testWattTimeLogin',
+      username,
+      password
+    }, (response) => {
+      loginBtn.disabled = false;
+      loginBtn.textContent = 'Login';
+      
+      if (response.success) {
+        loginMessage.innerHTML = '<div class="success-message">✓ Login successful! Credentials saved.</div>';
+        wattTimeStatus.className = 'status active';
+        wattTimeStatus.textContent = `✓ WattTime configured (${username})`;
+        
+        // Hide form after successful login
+        setTimeout(() => {
+          wattTimeForm.style.display = 'none';
+        }, 2000);
+      } else {
+        loginMessage.innerHTML = `<div class="error-message">Login failed: ${response.error}</div>`;
+      }
+    });
+  });
+  
   // Handle registration
   registerBtn.addEventListener('click', async function() {
     const username = document.getElementById('username').value.trim();
@@ -40,19 +97,19 @@ document.addEventListener('DOMContentLoaded', async function() {
     const org = document.getElementById('org').value.trim() || 'Personal';
     
     if (!username || !password || !email) {
-      messageDiv.innerHTML = '<div class="error-message">Please fill in all required fields</div>';
+      registerMessage.innerHTML = '<div class="error-message">Please fill in all required fields</div>';
       return;
     }
     
     // Basic email validation
     if (!email.includes('@')) {
-      messageDiv.innerHTML = '<div class="error-message">Please enter a valid email address</div>';
+      registerMessage.innerHTML = '<div class="error-message">Please enter a valid email address</div>';
       return;
     }
     
     registerBtn.disabled = true;
     registerBtn.textContent = 'Registering...';
-    messageDiv.innerHTML = '';
+    registerMessage.innerHTML = '';
     
     chrome.runtime.sendMessage({
       action: 'registerWattTime',
@@ -65,16 +122,16 @@ document.addEventListener('DOMContentLoaded', async function() {
       registerBtn.textContent = 'Register WattTime Account';
       
       if (response.success) {
-        messageDiv.innerHTML = '<div class="success-message">✓ WattTime account created successfully! Credentials saved.</div>';
+        registerMessage.innerHTML = '<div class="success-message">✓ WattTime account created successfully! Credentials saved.</div>';
         wattTimeStatus.className = 'status active';
         wattTimeStatus.textContent = `✓ WattTime configured (${username})`;
         
         // Hide form after successful registration
         setTimeout(() => {
-          registrationForm.style.display = 'none';
+          wattTimeForm.style.display = 'none';
         }, 2000);
       } else {
-        messageDiv.innerHTML = `<div class="error-message">Registration failed: ${response.error}</div>`;
+        registerMessage.innerHTML = `<div class="error-message">Registration failed: ${response.error}. If you already have an account, use the Login tab.</div>`;
       }
     });
   });
