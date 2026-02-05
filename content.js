@@ -424,7 +424,7 @@
         </div>
         <div class="energy-card-error">
           <p>Unable to load energy data for this property.</p>
-          <p class="error-detail">${options.errorMessage}</p>
+          <p class="error-detail">${escapeHtml(options.errorMessage)}</p>
         </div>
       `;
     } else if (options.data) {
@@ -474,10 +474,10 @@
                 </svg>
                 Generation Provider (CCA)
               </div>
-              <div class="provider-name">${cca.name}</div>
-              <div class="provider-detail">Default Plan: ${ccaPlan.name}</div>
+              <div class="provider-name">${escapeHtml(cca.name)}</div>
+              <div class="provider-detail">Default Plan: ${escapeHtml(ccaPlan.name)}</div>
               <div class="provider-detail">Generation Rate: $${ccaPlan.generationRate.toFixed(4)}/kWh</div>
-              ${cca.website ? `<div class="provider-link"><a href="${cca.website}" target="_blank">Learn More →</a></div>` : ''}
+              ${cca.website ? `<div class="provider-link"><a href="${escapeHtml(cca.website)}" target="_blank" rel="noopener noreferrer">Learn More →</a></div>` : ''}
             </div>
 
             <div class="iou-section">
@@ -493,7 +493,7 @@
                 </svg>
                 Delivery Provider (Utility)
               </div>
-              <div class="provider-name">${utility.name || 'Unknown Utility'}</div>
+              <div class="provider-name">${escapeHtml(utility.name || 'Unknown Utility')}</div>
               <div class="provider-detail">Handles transmission & delivery</div>
             </div>
 
@@ -503,7 +503,7 @@
                 <line x1="12" y1="16" x2="12" y2="12"/>
                 <line x1="12" y1="8" x2="12.01" y2="8"/>
               </svg>
-              Your total electricity cost = CCA generation rate + ${utility.name} delivery rate
+              Your total electricity cost = CCA generation rate + ${escapeHtml(utility.name)} delivery rate
             </div>
           </div>
         `;
@@ -518,7 +518,7 @@
               Electric Utility
             </h3>
             <div class="utility-info">
-              <div class="utility-name">${utility.name || 'Unknown Utility'}</div>
+              <div class="utility-name">${escapeHtml(utility.name || 'Unknown Utility')}</div>
             </div>
           </div>
         `;
@@ -542,7 +542,7 @@
             Grid Cleanliness
           </h3>
           <div class="generation-mix">
-            <div class="region-name">Region: ${generationMix.region}</div>
+            <div class="region-name">Region: ${escapeHtml(generationMix.region)}</div>
             <div class="cleanliness-bar">
               <div class="cleanliness-label">Current Grid Cleanliness</div>
               <div class="cleanliness-bar-bg">
@@ -565,7 +565,7 @@
             Grid Region
           </h3>
           <div class="generation-mix">
-            <div class="region-name">${region}</div>
+            <div class="region-name">${escapeHtml(region)}</div>
             <div class="mix-note">Configure WattTime in extension settings to see real-time grid cleanliness data.</div>
           </div>
         </div>
@@ -591,7 +591,7 @@
               <line x1="12" y1="16" x2="12" y2="12"/>
               <line x1="12" y1="8" x2="12.01" y2="8"/>
             </svg>
-            Combined rates: ${cca.name} generation (${formatCurrency(ccaGenRate)}/kWh) + ${utility.name} delivery (varies by time)
+            Combined rates: ${escapeHtml(cca.name)} generation (${formatCurrency(ccaGenRate)}/kWh) + ${escapeHtml(utility.name)} delivery (varies by time)
           </div>
         `;
       }
@@ -630,7 +630,7 @@
             </svg>
             Time-of-Use Rates ${cca ? '(Combined)' : ''}
           </h3>
-          <div class="rate-plan-name">${rates.tou[0].name}${cca ? ' + ' + cca.name : ''}</div>
+          <div class="rate-plan-name">${escapeHtml(rates.tou[0].name)}${cca ? ' + ' + escapeHtml(cca.name) : ''}</div>
           ${rateNote}
           <div class="rates-list">
             ${periodsHTML}
@@ -644,7 +644,7 @@
     if (rates && rates.ev) {
       evBannerHTML = `
         <div class="ev-rate-banner">
-          <strong>EV Rate Available:</strong> ${formatCurrency(rates.ev.rate)}/kWh <span class="rate-plan-small">(${rates.ev.name})</span>
+          <strong>EV Rate Available:</strong> ${formatCurrency(rates.ev.rate)}/kWh <span class="rate-plan-small">(${escapeHtml(rates.ev.name)})</span>
         </div>
       `;
     }
@@ -733,6 +733,21 @@
         </div>
       </div>
     `;
+  }
+
+  /**
+   * Escape HTML to prevent XSS attacks
+   * @param {string} unsafe - Untrusted string that may contain HTML
+   * @returns {string} - HTML-escaped safe string
+   */
+  function escapeHtml(unsafe) {
+    if (unsafe === null || unsafe === undefined) return '';
+    return String(unsafe)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
   }
 
   function formatCurrency(value) {
