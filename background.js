@@ -3,12 +3,18 @@ import { IOUs } from './data/iou-data.js';
 import { CCAs } from './data/cca-data.js';
 import { CCA_BOUNDARIES } from './data/cca-boundaries.js';
 
-const OPENEI_API_KEY = '1vVZfTwf5QIHPSzxRByWnFMt52g9aQHgXbDf0wW8';
-const WATTTIME_USERNAME = 'YOUR_WATTTIME_USERNAME'; // Will be set after registration
-const WATTTIME_PASSWORD = 'YOUR_WATTTIME_PASSWORD'; // Will be set after registration
+// API Key management - users should get their own free key from OpenEI
+// Sign up at: https://openei.org/services/api/signup/
+const DEFAULT_OPENEI_KEY = 'DEMO'; // Fallback key (limited usage)
 
 let wattTimeToken = null;
 let tokenExpiry = null;
+
+// Get OpenEI API key from storage or use default
+async function getOpenEIKey() {
+  const stored = await chrome.storage.local.get('openEIApiKey');
+  return stored.openEIApiKey || DEFAULT_OPENEI_KEY;
+}
 
 // Legacy constant name for backward compatibility - now imported from iou-data.js
 const HARDCODED_RATES = IOUs;
@@ -36,13 +42,20 @@ async function registerWattTimeUser(username, password, email, org) {
 
     const data = await response.json();
     console.log('WattTime registration successful:', data);
-    
-    // Store credentials
-    await chrome.storage.local.set({
-      wattTimeUsername: username,
-      wattTimePassword: password
-    });
-    
+
+    // Get token immediately after registration (don't store password!)
+    const token = await authenticateWattTimeWithCredentials(username, password);
+
+    if (token) {
+      // Store ONLY the token and username (for display purposes)
+      await chrome.storage.local.set({
+        wattTimeUsername: username,
+        wattTimeToken: token,
+        wattTimeTokenExpiry: Date.now() + (23 * 60 * 60 * 1000)
+      });
+      // Password is NEVER stored
+    }
+
     return { success: true, data };
   } catch (error) {
     console.error('WattTime registration error:', error);
@@ -50,35 +63,9 @@ async function registerWattTimeUser(username, password, email, org) {
   }
 }
 
-// Load WattTime credentials from storage
-async function loadWattTimeCredentials() {
-  const stored = await chrome.storage.local.get(['wattTimeUsername', 'wattTimePassword']);
-  if (stored.wattTimeUsername && stored.wattTimePassword) {
-    return {
-      username: stored.wattTimeUsername,
-      password: stored.wattTimePassword
-    };
-  }
-  return null;
-}
-
-// Authenticate with WattTime
-async function authenticateWattTime() {
-  if (wattTimeToken && tokenExpiry && Date.now() < tokenExpiry) {
-    return wattTimeToken;
-  }
-
+// Authenticate with WattTime using username and password (only during registration/login)
+async function authenticateWattTimeWithCredentials(username, password) {
   try {
-    // First try to load credentials from storage
-    const creds = await loadWattTimeCredentials();
-    const username = creds?.username || WATTTIME_USERNAME;
-    const password = creds?.password || WATTTIME_PASSWORD;
-
-    if (!username || username === 'YOUR_WATTTIME_USERNAME') {
-      console.log('WattTime credentials not configured');
-      return null;
-    }
-
     const response = await fetch('https://api.watttime.org/login', {
       method: 'GET',
       headers: {
@@ -89,11 +76,49 @@ async function authenticateWattTime() {
     if (!response.ok) throw new Error('WattTime auth failed');
 
     const data = await response.json();
-    wattTimeToken = data.token;
-    tokenExpiry = Date.now() + (23 * 60 * 60 * 1000); // 23 hours
-    return wattTimeToken;
+    const token = data.token;
+    const expiry = Date.now() + (23 * 60 * 60 * 1000); // 23 hours
+
+    // Update in-memory token
+    wattTimeToken = token;
+    tokenExpiry = expiry;
+
+    // Store token (not password!)
+    await chrome.storage.local.set({
+      wattTimeToken: token,
+      wattTimeTokenExpiry: expiry
+    });
+
+    return token;
   } catch (error) {
     console.error('WattTime authentication error:', error);
+    return null;
+  }
+}
+
+// Authenticate with WattTime using stored token
+async function authenticateWattTime() {
+  // Check in-memory token first
+  if (wattTimeToken && tokenExpiry && Date.now() < tokenExpiry) {
+    return wattTimeToken;
+  }
+
+  try {
+    // Load token from storage
+    const stored = await chrome.storage.local.get(['wattTimeToken', 'wattTimeTokenExpiry']);
+
+    if (stored.wattTimeToken && stored.wattTimeTokenExpiry && Date.now() < stored.wattTimeTokenExpiry) {
+      // Token is still valid
+      wattTimeToken = stored.wattTimeToken;
+      tokenExpiry = stored.wattTimeTokenExpiry;
+      return wattTimeToken;
+    }
+
+    // Token expired or doesn't exist - user needs to re-authenticate
+    console.log('WattTime token expired or not found. User must re-authenticate via popup.');
+    return null;
+  } catch (error) {
+    console.error('WattTime token loading error:', error);
     return null;
   }
 }
@@ -194,8 +219,9 @@ async function getGenerationMix(region) {
 // Get utility information from OpenEI
 async function getUtilityInfo(lat, lon) {
   try {
+    const apiKey = await getOpenEIKey();
     const response = await fetch(
-      `https://api.openei.org/utility_rates?version=8&format=json&api_key=${OPENEI_API_KEY}&lat=${lat}&lon=${lon}&limit=1`
+      `https://api.openei.org/utility_rates?version=8&format=json&api_key=${apiKey}&lat=${lat}&lon=${lon}&limit=1`
     );
 
     if (!response.ok) throw new Error('Failed to get utility info');
@@ -330,8 +356,9 @@ async function detectCCA(lat, lon, iouName) {
 // Get detailed rate information including TOU and EV rates
 async function getRateDetails(utilityId, lat, lon, utilityName) {
   try {
+    const apiKey = await getOpenEIKey();
     const response = await fetch(
-      `https://api.openei.org/utility_rates?version=8&format=json&api_key=${OPENEI_API_KEY}&lat=${lat}&lon=${lon}&sector=Residential`
+      `https://api.openei.org/utility_rates?version=8&format=json&api_key=${apiKey}&lat=${lat}&lon=${lon}&sector=Residential`
     );
 
     if (!response.ok) throw new Error('Failed to get rate details');
@@ -566,31 +593,19 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === 'testWattTimeLogin') {
     (async () => {
       try {
-        // Try to authenticate with provided credentials
-        const response = await fetch('https://api.watttime.org/login', {
-          method: 'GET',
-          headers: {
-            'Authorization': 'Basic ' + btoa(`${request.username}:${request.password}`)
-          }
-        });
+        // Authenticate and get token (password is NOT stored)
+        const token = await authenticateWattTimeWithCredentials(request.username, request.password);
 
-        if (!response.ok) {
-          sendResponse({ success: false, error: 'Invalid username or password' });
-          return;
-        }
-
-        const data = await response.json();
-        
-        if (data.token) {
-          // Login successful, save credentials
+        if (token) {
+          // Login successful - token and username (for display) are stored
           await chrome.storage.local.set({
-            wattTimeUsername: request.username,
-            wattTimePassword: request.password
+            wattTimeUsername: request.username
+            // Token already stored by authenticateWattTimeWithCredentials
           });
-          
+
           sendResponse({ success: true });
         } else {
-          sendResponse({ success: false, error: 'Authentication failed' });
+          sendResponse({ success: false, error: 'Invalid username or password' });
         }
       } catch (error) {
         console.error('Login test error:', error);
@@ -602,10 +617,12 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   
   if (request.action === 'checkWattTimeStatus') {
     (async () => {
-      const creds = await loadWattTimeCredentials();
-      sendResponse({ 
-        configured: creds !== null,
-        username: creds?.username
+      const stored = await chrome.storage.local.get(['wattTimeToken', 'wattTimeUsername', 'wattTimeTokenExpiry']);
+      const isConfigured = stored.wattTimeToken && stored.wattTimeTokenExpiry && Date.now() < stored.wattTimeTokenExpiry;
+
+      sendResponse({
+        configured: isConfigured,
+        username: stored.wattTimeUsername
       });
     })();
     return true;

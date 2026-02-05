@@ -390,17 +390,17 @@
   function displayEnergyCard(options) {
     const existingCard = document.getElementById('energy-info-card');
     if (existingCard) existingCard.remove();
-    
+
     const insertionPoint = findInsertionPoint();
     if (!insertionPoint.element) {
       console.error('⚡ Cannot find suitable insertion point for card');
       return;
     }
-    
+
     const card = document.createElement('div');
     card.id = 'energy-info-card';
     card.className = 'energy-info-card';
-    
+
     if (options.loading) {
       card.innerHTML = `
         <div class="energy-card-header">
@@ -430,8 +430,19 @@
     } else if (options.data) {
       card.innerHTML = renderEnergyData(options.data);
     }
-    
+
     insertElement(card, insertionPoint);
+
+    // Add event listener for toggle button (CSP-compliant, no inline onclick)
+    const toggleBtn = card.querySelector('[data-action="toggle"]');
+    if (toggleBtn) {
+      toggleBtn.addEventListener('click', function() {
+        const content = this.closest('.energy-info-card').querySelector('.energy-card-content');
+        content.classList.toggle('collapsed');
+        this.textContent = content.classList.contains('collapsed') ? '▼' : '▲';
+      });
+    }
+
     console.log('⚡ ✅ Card inserted successfully!');
   }
 
@@ -705,7 +716,7 @@
           <path d="M13 2L3 14h8l-1 8 10-12h-8l1-8z"/>
         </svg>
         <h2>Energy Information</h2>
-        <button class="energy-toggle-btn" onclick="this.closest('.energy-info-card').querySelector('.energy-card-content').classList.toggle('collapsed'); this.textContent = this.closest('.energy-info-card').querySelector('.energy-card-content').classList.contains('collapsed') ? '▼' : '▲'">▲</button>
+        <button class="energy-toggle-btn" data-action="toggle">▲</button>
       </div>
       <div class="energy-card-content">
         ${utilityHTML}
