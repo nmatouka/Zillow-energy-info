@@ -64,20 +64,23 @@
   function extractPropertyData() {
     // Method 1: Try JSON-LD (most reliable)
     const jsonLdScripts = document.querySelectorAll('script[type="application/ld+json"]');
-    
+
     for (let script of jsonLdScripts) {
       try {
         const data = JSON.parse(script.textContent);
-        
-        if (data['@type'] === 'SingleFamilyResidence' || 
-            data['@type'] === 'Apartment' || 
+
+        if (data['@type'] === 'SingleFamilyResidence' ||
+            data['@type'] === 'Apartment' ||
             data['@type'] === 'House') {
           if (data.address) {
-            console.log('⚡ Found property via JSON-LD:', data.address);
+            console.log('⚡ Found property via JSON-LD');
+            console.log('⚡ Address data:', data.address);
             if (data.geo) {
-              console.log('⚡ Coordinates from Zillow:', data.geo);
+              console.log('⚡ ✅ Coordinates from Zillow:', data.geo);
+            } else {
+              console.log('⚡ ⚠️ No coordinates in Zillow data - will need to geocode');
             }
-            
+
             return {
               address: `${data.address.streetAddress}, ${data.address.addressLocality}, ${data.address.addressRegion} ${data.address.postalCode}`,
               latitude: data.geo?.latitude,
@@ -91,6 +94,7 @@
         }
       } catch (e) {
         // Continue to next script
+        console.log('⚡ JSON-LD parsing error:', e.message);
       }
     }
     
@@ -181,15 +185,25 @@
       
       // If we don't have coordinates, geocode first
       if (!propertyData.latitude || !propertyData.longitude) {
-        console.log('⚡ Step 2: No coordinates, geocoding address...');
+        console.log('⚡ Step 2: No coordinates from Zillow, attempting to geocode address...');
+        console.log('⚡ Address to geocode:', propertyData.address);
+
         const coords = await geocodeAddress(propertyData);
         if (coords) {
           propertyData.latitude = coords.lat;
           propertyData.longitude = coords.lon;
-          console.log('⚡ Geocoded to:', coords);
+          console.log('⚡ ✅ Geocoded successfully to:', coords);
         } else {
-          console.log('⚡ Warning: Geocoding failed, continuing without coordinates');
+          console.error('⚡ ❌ Geocoding failed for address:', propertyData.address);
+          displayEnergyCard({
+            error: true,
+            errorMessage: `Unable to determine location for this property. The address "${propertyData.address}" could not be geocoded. This may be a new listing or an address not recognized by geocoding services.`
+          });
+          isProcessing = false;
+          return;
         }
+      } else {
+        console.log('⚡ Step 2: Using coordinates from Zillow:', { lat: propertyData.latitude, lon: propertyData.longitude });
       }
       
       // Send message to background script to fetch data
@@ -243,14 +257,16 @@
     try {
       // Add delay to respect rate limits (1 request per second)
       await new Promise(resolve => setTimeout(resolve, 1000));
-      
+
       // Build address from structured data if available
       let cleanAddress;
       if (propertyData.streetAddress && propertyData.city && propertyData.state && propertyData.zip) {
         cleanAddress = `${propertyData.streetAddress}, ${propertyData.city}, ${propertyData.state} ${propertyData.zip}`;
+        console.log('⚡ Using structured address:', cleanAddress);
       } else {
         // Parse the address string
         cleanAddress = propertyData.address;
+        console.log('⚡ Using raw address:', cleanAddress);
         
         // If address has no commas, try to add them
         if (!cleanAddress.includes(',')) {
@@ -295,37 +311,78 @@
       }
       
       console.log('⚡ Geocoding address:', cleanAddress);
-      
+
       // Using OpenStreetMap Nominatim (free, no API key needed)
-      const response = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(cleanAddress)}&limit=1&countrycodes=us`,
-        {
-          headers: {
-            'User-Agent': 'ZillowEnergyInfoPlugin/1.0'
-          }
+      const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(cleanAddress)}&limit=1&countrycodes=us`;
+      console.log('⚡ Nominatim URL:', url);
+
+      const response = await fetch(url, {
+        headers: {
+          'User-Agent': 'ZillowEnergyInfoPlugin/1.0'
         }
-      );
+      });
 
       if (!response.ok) {
-        console.error('⚡ Geocoding failed:', response.status, response.statusText);
+        console.error('⚡ Geocoding HTTP error:', response.status, response.statusText);
+        const errorText = await response.text();
+        console.error('⚡ Response body:', errorText);
         return null;
       }
-      
+
       const data = await response.json();
-      
+      console.log('⚡ Nominatim response:', data);
+
       if (data && data.length > 0) {
         const coords = {
           lat: parseFloat(data[0].lat),
           lon: parseFloat(data[0].lon)
         };
-        console.log('⚡ Successfully geocoded to:', coords);
+        console.log('⚡ ✅ Successfully geocoded to:', coords);
+        console.log('⚡ Nominatim display name:', data[0].display_name);
         return coords;
       }
-      
-      console.error('⚡ No geocoding results for:', cleanAddress);
+
+      console.error('⚡ ❌ No geocoding results for full address:', cleanAddress);
+
+      // Fallback: Try geocoding with just city, state, zip
+      if (propertyData.city && propertyData.state) {
+        console.log('⚡ Attempting fallback geocoding with city/state only...');
+        const fallbackAddress = propertyData.zip
+          ? `${propertyData.city}, ${propertyData.state} ${propertyData.zip}`
+          : `${propertyData.city}, ${propertyData.state}`;
+
+        console.log('⚡ Fallback address:', fallbackAddress);
+
+        const fallbackUrl = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(fallbackAddress)}&limit=1&countrycodes=us`;
+
+        // Add another delay for rate limiting
+        await new Promise(resolve => setTimeout(resolve, 1000));
+
+        const fallbackResponse = await fetch(fallbackUrl, {
+          headers: {
+            'User-Agent': 'ZillowEnergyInfoPlugin/1.0'
+          }
+        });
+
+        if (fallbackResponse.ok) {
+          const fallbackData = await fallbackResponse.json();
+          if (fallbackData && fallbackData.length > 0) {
+            const coords = {
+              lat: parseFloat(fallbackData[0].lat),
+              lon: parseFloat(fallbackData[0].lon)
+            };
+            console.log('⚡ ⚠️ Fallback geocoding succeeded (approximate location):', coords);
+            console.log('⚡ Fallback display name:', fallbackData[0].display_name);
+            return coords;
+          }
+        }
+      }
+
+      console.error('⚡ ❌ All geocoding attempts failed');
       return null;
     } catch (error) {
-      console.error('⚡ Error geocoding address:', error);
+      console.error('⚡ ❌ Exception during geocoding:', error);
+      console.error('⚡ Error details:', error.message, error.stack);
       return null;
     }
   }
@@ -379,32 +436,82 @@
   }
 
   function renderEnergyData(data) {
-    const { utility, rates, region, evCharging, generationMix } = data;
+    const { utility, cca, rates, region, evCharging, generationMix } = data;
     
     // Build utility section
     let utilityHTML = '';
     if (utility) {
-      utilityHTML = `
-        <div class="energy-section">
-          <h3>
-            <svg class="section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M13 2L3 14h8l-1 8 10-12h-8l1-8z"/>
-            </svg>
-            Electric Utility
-          </h3>
-          <div class="utility-info">
-            <div class="utility-name">${utility.name || 'Unknown Utility'}</div>
-            <div class="cca-caveat">
+      // Check if CCA is detected
+      if (cca) {
+        // Property is served by a CCA - show both CCA and IOU
+        const ccaPlan = cca.plans.find(p => p.isDefault) || cca.plans[0];
+        utilityHTML = `
+          <div class="energy-section cca-detected">
+            <h3>
+              <svg class="section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M13 2L3 14h8l-1 8 10-12h-8l1-8z"/>
+              </svg>
+              Electricity Providers
+            </h3>
+
+            <div class="cca-section">
+              <div class="provider-label">
+                <svg class="leaf-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/>
+                  <line x1="16" y1="8" x2="2" y2="22"/>
+                  <line x1="17.5" y1="15" x2="9" y2="15"/>
+                </svg>
+                Generation Provider (CCA)
+              </div>
+              <div class="provider-name">${cca.name}</div>
+              <div class="provider-detail">Default Plan: ${ccaPlan.name}</div>
+              <div class="provider-detail">Generation Rate: $${ccaPlan.generationRate.toFixed(4)}/kWh</div>
+              ${cca.website ? `<div class="provider-link"><a href="${cca.website}" target="_blank">Learn More →</a></div>` : ''}
+            </div>
+
+            <div class="iou-section">
+              <div class="provider-label">
+                <svg class="plug-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="7" y="2" width="10" height="8" rx="1"/>
+                  <line x1="9" y1="2" x2="9" y2="6"/>
+                  <line x1="15" y1="2" x2="15" y2="6"/>
+                  <path d="M11 10v4"/>
+                  <path d="M13 10v4"/>
+                  <path d="M10 14h4"/>
+                  <path d="M12 18v4"/>
+                </svg>
+                Delivery Provider (Utility)
+              </div>
+              <div class="provider-name">${utility.name || 'Unknown Utility'}</div>
+              <div class="provider-detail">Handles transmission & delivery</div>
+            </div>
+
+            <div class="combined-info">
               <svg class="info-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="12" cy="12" r="10"/>
                 <line x1="12" y1="16" x2="12" y2="12"/>
                 <line x1="12" y1="8" x2="12.01" y2="8"/>
               </svg>
-              Note: This property may be served by a Community Choice Aggregator (CCA) in addition to the utility shown. CCA information is not currently available.
+              Your total electricity cost = CCA generation rate + ${utility.name} delivery rate
             </div>
           </div>
-        </div>
-      `;
+        `;
+      } else {
+        // No CCA detected - traditional utility service only
+        utilityHTML = `
+          <div class="energy-section">
+            <h3>
+              <svg class="section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M13 2L3 14h8l-1 8 10-12h-8l1-8z"/>
+              </svg>
+              Electric Utility
+            </h3>
+            <div class="utility-info">
+              <div class="utility-name">${utility.name || 'Unknown Utility'}</div>
+            </div>
+          </div>
+        `;
+      }
     }
     
     // Build generation mix section
@@ -458,15 +565,50 @@
     let ratesHTML = '';
     if (rates && rates.tou && rates.tou.length > 0) {
       const touPeriods = processTOUPeriods(rates.tou[0].structure);
-      const periodsHTML = touPeriods.map(period => `
-        <div class="rate-period">
-          <div class="period-info">
-            <div class="period-name">${period.name}</div>
-            <div class="period-time">${period.timeRange}</div>
+
+      // If CCA detected, show combined rates (CCA generation + IOU delivery)
+      let ccaGenRate = null;
+      let rateNote = '';
+
+      if (cca) {
+        const ccaPlan = cca.plans.find(p => p.isDefault) || cca.plans[0];
+        ccaGenRate = ccaPlan.generationRate;
+        rateNote = `
+          <div class="tou-note">
+            <svg class="info-icon-small" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"/>
+              <line x1="12" y1="16" x2="12" y2="12"/>
+              <line x1="12" y1="8" x2="12.01" y2="8"/>
+            </svg>
+            Combined rates: ${cca.name} generation (${formatCurrency(ccaGenRate)}/kWh) + ${utility.name} delivery (varies by time)
           </div>
-          <div class="period-rate">${formatCurrency(period.rate)}/kWh</div>
-        </div>
-      `).join('');
+        `;
+      }
+
+      const periodsHTML = touPeriods.map(period => {
+        let displayRate = period.rate;
+        let rateLabel = '';
+
+        if (ccaGenRate !== null) {
+          // Estimate delivery-only rate (assume bundled rate is ~50% delivery)
+          const estimatedDelivery = period.rate * 0.5;
+          displayRate = ccaGenRate + estimatedDelivery;
+          rateLabel = ` <span class="rate-breakdown-small">(${formatCurrency(ccaGenRate)} gen + ${formatCurrency(estimatedDelivery)} del)</span>`;
+        }
+
+        return `
+          <div class="rate-period">
+            <div class="period-info">
+              <div class="period-name">${period.name}</div>
+              <div class="period-time">${period.timeRange}</div>
+            </div>
+            <div class="period-rate-container">
+              <div class="period-rate">${formatCurrency(displayRate)}/kWh</div>
+              ${rateLabel}
+            </div>
+          </div>
+        `;
+      }).join('');
 
       ratesHTML = `
         <div class="energy-section">
@@ -475,9 +617,10 @@
               <circle cx="12" cy="12" r="10"/>
               <polyline points="12 6 12 12 16 14"/>
             </svg>
-            Time-of-Use Rates
+            Time-of-Use Rates ${cca ? '(Combined)' : ''}
           </h3>
-          <div class="rate-plan-name">${rates.tou[0].name}</div>
+          <div class="rate-plan-name">${rates.tou[0].name}${cca ? ' + ' + cca.name : ''}</div>
+          ${rateNote}
           <div class="rates-list">
             ${periodsHTML}
           </div>
@@ -496,6 +639,35 @@
     }
     
     const evRate = evCharging.rateUsed;
+    const breakdown = evCharging.rateBreakdown;
+
+    // Build rate breakdown display
+    let rateBreakdownHTML = '';
+    if (breakdown && breakdown.ccaGeneration !== undefined) {
+      // CCA detected - show breakdown
+      rateBreakdownHTML = `
+        <div class="rate-breakdown">
+          <div class="breakdown-item">
+            <span class="breakdown-label">CCA Generation:</span>
+            <span class="breakdown-value">${formatCurrency(breakdown.ccaGeneration)}/kWh</span>
+          </div>
+          <div class="breakdown-item">
+            <span class="breakdown-label">IOU Delivery (est.):</span>
+            <span class="breakdown-value">${formatCurrency(breakdown.iouDelivery)}/kWh</span>
+          </div>
+          <div class="breakdown-item breakdown-total">
+            <span class="breakdown-label">Total Rate:</span>
+            <span class="breakdown-value">${formatCurrency(breakdown.total)}/kWh</span>
+          </div>
+        </div>
+      `;
+    } else {
+      // No CCA - show simple rate
+      rateBreakdownHTML = `
+        <div class="rate-used">Calculated using: ${formatCurrency(evRate)}/kWh ${breakdown?.source ? `(${breakdown.source})` : ''}</div>
+      `;
+    }
+
     const evChargingHTML = `
       <div class="energy-section">
         <h3>
@@ -523,7 +695,7 @@
             <div class="vehicle-cost">${formatCurrency(evCharging.fordMachE.cost)}</div>
           </div>
         </div>
-        <div class="rate-used">Calculated using: ${formatCurrency(evRate)}/kWh ${rates && rates.ev ? '(EV rate)' : '(estimated)'}</div>
+        ${rateBreakdownHTML}
       </div>
     `;
     

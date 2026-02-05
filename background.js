@@ -1,3 +1,8 @@
+// Import utility and CCA data
+import { IOUs } from './data/iou-data.js';
+import { CCAs } from './data/cca-data.js';
+import { CCA_BOUNDARIES } from './data/cca-boundaries.js';
+
 const OPENEI_API_KEY = '1vVZfTwf5QIHPSzxRByWnFMt52g9aQHgXbDf0wW8';
 const WATTTIME_USERNAME = 'YOUR_WATTTIME_USERNAME'; // Will be set after registration
 const WATTTIME_PASSWORD = 'YOUR_WATTTIME_PASSWORD'; // Will be set after registration
@@ -5,258 +10,8 @@ const WATTTIME_PASSWORD = 'YOUR_WATTTIME_PASSWORD'; // Will be set after registr
 let wattTimeToken = null;
 let tokenExpiry = null;
 
-// Hardcoded rates for major California utilities
-const HARDCODED_RATES = {
-  'Pacific Gas and Electric Co': {
-    name: 'PG&E',
-    plans: [
-      {
-        name: 'E-TOU-C (Time-of-Use)',
-        isEV: false,
-        isTOU: true,
-        seasons: {
-          summer: { // June - September
-            periods: [
-              { name: 'Off-Peak', rate: 0.38, starttime: 0, endtime: 1500 },
-              { name: 'Off-Peak', rate: 0.38, starttime: 2100, endtime: 2400 },
-              { name: 'Peak', rate: 0.54, starttime: 1600, endtime: 2100 }
-            ]
-          },
-          winter: { // October - May
-            periods: [
-              { name: 'Off-Peak', rate: 0.37, starttime: 0, endtime: 1600 },
-              { name: 'Off-Peak', rate: 0.37, starttime: 2100, endtime: 2400 },
-              { name: 'Peak', rate: 0.42, starttime: 1600, endtime: 2100 }
-            ]
-          }
-        }
-      },
-      {
-        name: 'EV2-A (Electric Vehicle)',
-        isEV: true,
-        isTOU: true,
-        seasons: {
-          summer: {
-            periods: [
-              { name: 'Off-Peak', rate: 0.31, starttime: 0, endtime: 1500 },
-              { name: 'Off-Peak', rate: 0.31, starttime: 2100, endtime: 2400 },
-              { name: 'Peak', rate: 0.50, starttime: 1600, endtime: 2100 }
-            ]
-          },
-          winter: {
-            periods: [
-              { name: 'Off-Peak', rate: 0.29, starttime: 0, endtime: 1500 },
-              { name: 'Off-Peak', rate: 0.29, starttime: 2100, endtime: 2400 },
-              { name: 'Peak', rate: 0.39, starttime: 1600, endtime: 2100 }
-            ]
-          }
-        }
-      }
-    ]
-  },
-  'Southern California Edison Co': {
-    name: 'SCE',
-    plans: [
-      {
-        name: 'TOU-D-4-9PM',
-        isEV: false,
-        isTOU: true,
-        seasons: {
-          summer: { // June - September
-            periods: [
-              { name: 'Off-Peak', rate: 0.33, starttime: 0, endtime: 1600 },
-              { name: 'Off-Peak', rate: 0.33, starttime: 2100, endtime: 2400 },
-              { name: 'Peak', rate: 0.54, starttime: 1600, endtime: 2100 }
-            ]
-          },
-          winter: {
-            periods: [
-              { name: 'Off-Peak', rate: 0.32, starttime: 0, endtime: 1600 },
-              { name: 'Off-Peak', rate: 0.32, starttime: 2100, endtime: 2400 },
-              { name: 'Peak', rate: 0.42, starttime: 1600, endtime: 2100 }
-            ]
-          }
-        }
-      },
-      {
-        name: 'TOU-EV-1',
-        isEV: true,
-        isTOU: true,
-        seasons: {
-          summer: {
-            periods: [
-              { name: 'Super Off-Peak', rate: 0.19, starttime: 0, endtime: 900 },
-              { name: 'Off-Peak', rate: 0.31, starttime: 900, endtime: 1600 },
-              { name: 'Off-Peak', rate: 0.31, starttime: 2100, endtime: 2400 },
-              { name: 'Peak', rate: 0.49, starttime: 1600, endtime: 2100 }
-            ]
-          },
-          winter: {
-            periods: [
-              { name: 'Super Off-Peak', rate: 0.18, starttime: 0, endtime: 900 },
-              { name: 'Off-Peak', rate: 0.29, starttime: 900, endtime: 1600 },
-              { name: 'Off-Peak', rate: 0.29, starttime: 2100, endtime: 2400 },
-              { name: 'Peak', rate: 0.39, starttime: 1600, endtime: 2100 }
-            ]
-          }
-        }
-      }
-    ]
-  },
-  'San Diego Gas & Electric': {
-    name: 'SDG&E',
-    plans: [
-      {
-        name: 'TOU-DR',
-        isEV: false,
-        isTOU: true,
-        seasons: {
-          summer: { // June - October
-            periods: [
-              { name: 'Super Off-Peak', rate: 0.31, starttime: 0, endtime: 600 },
-              { name: 'Off-Peak', rate: 0.42, starttime: 600, endtime: 1600 },
-              { name: 'Off-Peak', rate: 0.42, starttime: 2100, endtime: 2400 },
-              { name: 'Peak', rate: 0.68, starttime: 1600, endtime: 2100 }
-            ]
-          },
-          winter: {
-            periods: [
-              { name: 'Super Off-Peak', rate: 0.29, starttime: 0, endtime: 600 },
-              { name: 'Off-Peak', rate: 0.39, starttime: 600, endtime: 1600 },
-              { name: 'Off-Peak', rate: 0.39, starttime: 2100, endtime: 2400 },
-              { name: 'Peak', rate: 0.52, starttime: 1600, endtime: 2100 }
-            ]
-          }
-        }
-      },
-      {
-        name: 'EV-TOU-5',
-        isEV: true,
-        isTOU: true,
-        seasons: {
-          summer: {
-            periods: [
-              { name: 'Super Off-Peak', rate: 0.25, starttime: 0, endtime: 600 },
-              { name: 'Off-Peak', rate: 0.35, starttime: 600, endtime: 1600 },
-              { name: 'Off-Peak', rate: 0.35, starttime: 2100, endtime: 2400 },
-              { name: 'Peak', rate: 0.62, starttime: 1600, endtime: 2100 }
-            ]
-          },
-          winter: {
-            periods: [
-              { name: 'Super Off-Peak', rate: 0.23, starttime: 0, endtime: 600 },
-              { name: 'Off-Peak', rate: 0.32, starttime: 600, endtime: 1600 },
-              { name: 'Off-Peak', rate: 0.32, starttime: 2100, endtime: 2400 },
-              { name: 'Peak', rate: 0.46, starttime: 1600, endtime: 2100 }
-            ]
-          }
-        }
-      }
-    ]
-  },
-  'Sacramento Municipal Utility District': {
-    name: 'SMUD',
-    plans: [
-      {
-        name: 'Time-of-Day Rate 5-8pm (Residential)',
-        isEV: false,
-        isTOU: true,
-        seasons: {
-          summer: { // June - September
-            periods: [
-              { name: 'Off-Peak', rate: 0.1344, starttime: 0, endtime: 1700 },
-              { name: 'Off-Peak', rate: 0.1344, starttime: 2000, endtime: 2400 },
-              { name: 'Peak', rate: 0.2844, starttime: 1700, endtime: 2000 }
-            ]
-          },
-          winter: { // October - May
-            periods: [
-              { name: 'Off-Peak', rate: 0.1187, starttime: 0, endtime: 1700 },
-              { name: 'Off-Peak', rate: 0.1187, starttime: 2000, endtime: 2400 },
-              { name: 'Peak', rate: 0.1874, starttime: 1700, endtime: 2000 }
-            ]
-          }
-        }
-      },
-      {
-        name: 'EV Rate',
-        isEV: true,
-        isTOU: true,
-        seasons: {
-          summer: {
-            periods: [
-              { name: 'Super Off-Peak', rate: 0.0917, starttime: 0, endtime: 1200 },
-              { name: 'Mid-Peak', rate: 0.1534, starttime: 1200, endtime: 1700 },
-              { name: 'Mid-Peak', rate: 0.1534, starttime: 2000, endtime: 2400 },
-              { name: 'Peak', rate: 0.2649, starttime: 1700, endtime: 2000 }
-            ]
-          },
-          winter: {
-            periods: [
-              { name: 'Super Off-Peak', rate: 0.0897, starttime: 0, endtime: 1200 },
-              { name: 'Mid-Peak', rate: 0.1215, starttime: 1200, endtime: 1700 },
-              { name: 'Mid-Peak', rate: 0.1215, starttime: 2000, endtime: 2400 },
-              { name: 'Peak', rate: 0.1724, starttime: 1700, endtime: 2000 }
-            ]
-          }
-        }
-      }
-    ]
-  },
-  'Los Angeles Department of Water and Power': {
-    name: 'LADWP',
-    plans: [
-      {
-        name: 'TOU-R (Residential TOU)',
-        isEV: false,
-        isTOU: true,
-        seasons: {
-          summer: { // June - September
-            periods: [
-              { name: 'Low-Peak', rate: 0.1795, starttime: 0, endtime: 1000 },
-              { name: 'Mid-Peak', rate: 0.2244, starttime: 1000, endtime: 1700 },
-              { name: 'High-Peak', rate: 0.3142, starttime: 1700, endtime: 2000 },
-              { name: 'Mid-Peak', rate: 0.2244, starttime: 2000, endtime: 2100 },
-              { name: 'Low-Peak', rate: 0.1795, starttime: 2100, endtime: 2400 }
-            ]
-          },
-          winter: {
-            periods: [
-              { name: 'Low-Peak', rate: 0.1615, starttime: 0, endtime: 1000 },
-              { name: 'Mid-Peak', rate: 0.1974, starttime: 1000, endtime: 1700 },
-              { name: 'High-Peak', rate: 0.2642, starttime: 1700, endtime: 2000 },
-              { name: 'Mid-Peak', rate: 0.1974, starttime: 2000, endtime: 2100 },
-              { name: 'Low-Peak', rate: 0.1615, starttime: 2100, endtime: 2400 }
-            ]
-          }
-        }
-      },
-      {
-        name: 'EV-1 (Electric Vehicle)',
-        isEV: true,
-        isTOU: true,
-        seasons: {
-          summer: {
-            periods: [
-              { name: 'Off-Peak', rate: 0.1395, starttime: 0, endtime: 900 },
-              { name: 'Mid-Peak', rate: 0.1944, starttime: 900, endtime: 1400 },
-              { name: 'Off-Peak', rate: 0.1395, starttime: 2100, endtime: 2400 },
-              { name: 'High-Peak', rate: 0.2842, starttime: 1400, endtime: 2100 }
-            ]
-          },
-          winter: {
-            periods: [
-              { name: 'Off-Peak', rate: 0.1215, starttime: 0, endtime: 900 },
-              { name: 'Mid-Peak', rate: 0.1674, starttime: 900, endtime: 1400 },
-              { name: 'Off-Peak', rate: 0.1215, starttime: 2100, endtime: 2400 },
-              { name: 'High-Peak', rate: 0.2342, starttime: 1400, endtime: 2100 }
-            ]
-          }
-        }
-      }
-    ]
-  }
-};
+// Legacy constant name for backward compatibility - now imported from iou-data.js
+const HARDCODED_RATES = IOUs;
 
 // Register new WattTime user
 async function registerWattTimeUser(username, password, email, org) {
@@ -457,6 +212,117 @@ async function getUtilityInfo(lat, lon) {
     return null;
   } catch (error) {
     console.error('Error getting utility info:', error);
+    return null;
+  }
+}
+
+/**
+ * Point-in-polygon algorithm using ray casting method
+ * Works with GeoJSON Polygon and MultiPolygon geometries
+ * @param {number} lon - Longitude of the point
+ * @param {number} lat - Latitude of the point
+ * @param {Array} polygon - Array of coordinate pairs [[lon, lat], [lon, lat], ...]
+ * @returns {boolean} - True if point is inside polygon
+ */
+function pointInPolygon(lon, lat, polygon) {
+  let inside = false;
+
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const xi = polygon[i][0], yi = polygon[i][1];
+    const xj = polygon[j][0], yj = polygon[j][1];
+
+    const intersect = ((yi > lat) !== (yj > lat)) &&
+      (lon < (xj - xi) * (lat - yi) / (yj - yi) + xi);
+
+    if (intersect) inside = !inside;
+  }
+
+  return inside;
+}
+
+/**
+ * Check if a point is inside a GeoJSON Feature (Polygon or MultiPolygon)
+ * @param {number} lon - Longitude of the point
+ * @param {number} lat - Latitude of the point
+ * @param {Object} feature - GeoJSON Feature object with Polygon or MultiPolygon geometry
+ * @returns {boolean} - True if point is inside any polygon
+ */
+function booleanPointInPolygon(lon, lat, feature) {
+  const geometry = feature.geometry;
+
+  if (geometry.type === 'Polygon') {
+    // For Polygon: coordinates is an array of rings (first is outer ring, rest are holes)
+    // We only check the outer ring (index 0) for simplicity
+    const outerRing = geometry.coordinates[0];
+    return pointInPolygon(lon, lat, outerRing);
+  } else if (geometry.type === 'MultiPolygon') {
+    // For MultiPolygon: coordinates is an array of Polygon coordinate arrays
+    // Check if point is in ANY of the polygons
+    for (const polygonCoords of geometry.coordinates) {
+      const outerRing = polygonCoords[0];
+      if (pointInPolygon(lon, lat, outerRing)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  return false;
+}
+
+// Detect if coordinates fall within a CCA service territory
+async function detectCCA(lat, lon, iouName) {
+  try {
+    console.log(`🔍 Detecting CCA for coordinates: ${lat}, ${lon} (IOU: ${iouName})`);
+
+    // Normalize IOU name for comparison (handle "Pacific Gas & Electric" vs "Pacific Gas and Electric")
+    const normalizeIOU = (name) => {
+      if (!name) return '';
+      return name.toLowerCase()
+        .replace(/\s+&\s+/g, ' and ')  // Replace " & " with " and "
+        .replace(/\s+/g, ' ')           // Normalize whitespace
+        .trim();
+    };
+
+    const normalizedIOU = normalizeIOU(iouName);
+
+    // Filter CCAs by underlying IOU (performance optimization)
+    // Only check CCAs that are served by the detected IOU
+    const relevantCCAs = Object.entries(CCAs).filter(
+      ([_, cca]) => normalizeIOU(cca.underlyingIOU) === normalizedIOU
+    );
+
+    if (relevantCCAs.length === 0) {
+      console.log(`No CCAs found for IOU: ${iouName} (normalized: ${normalizedIOU})`);
+      return null;
+    }
+
+    console.log(`Found ${relevantCCAs.length} CCAs to check for ${iouName}`);
+
+    // Check each relevant CCA's boundary
+    for (const [ccaName, ccaData] of relevantCCAs) {
+      const boundaryKey = ccaData.territory;
+      const boundary = CCA_BOUNDARIES[boundaryKey];
+
+      if (!boundary) {
+        console.warn(`No boundary data found for CCA: ${ccaName} (key: ${boundaryKey})`);
+        continue;
+      }
+
+      // Perform point-in-polygon check using our custom implementation
+      // Note: GeoJSON uses [lon, lat] format
+      const isInside = booleanPointInPolygon(lon, lat, boundary);
+
+      if (isInside) {
+        console.log(`✅ CCA detected: ${ccaName}`);
+        return ccaName;
+      }
+    }
+
+    console.log(`No CCA detected for coordinates`);
+    return null;
+  } catch (error) {
+    console.error('Error detecting CCA:', error);
     return null;
   }
 }
@@ -768,11 +634,17 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         
         // Step 3: Get rate details
         const rateDetails = await getRateDetails(
-          utilityInfo?.utilityId, 
-          coords.lat, 
+          utilityInfo?.utilityId,
+          coords.lat,
           coords.lon,
           utilityInfo?.name
         );
+
+        // Step 3.5: Detect CCA
+        const ccaName = utilityInfo?.name ?
+          await detectCCA(coords.lat, coords.lon, utilityInfo.name) :
+          null;
+        const ccaInfo = ccaName ? CCAs[ccaName] : null;
 
         // Step 4: Get balancing authority for WattTime
         const region = await getBalancingAuthority(coords.lat, coords.lon);
@@ -781,9 +653,44 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         const generationMix = region ? await getGenerationMix(region) : null;
 
         // Calculate EV charging costs
-        const evRate = rateDetails?.ev?.rate || 
-                      (rateDetails?.tou[0] ? extractLowestRate([rateDetails.tou[0].structure]) : 0.13);
-        
+        let evRate;
+        let rateBreakdown = null;
+
+        if (ccaInfo) {
+          // CCA detected: Use CCA generation + estimated IOU delivery
+          const ccaPlan = ccaInfo.plans.find(p => p.isDefault) || ccaInfo.plans[0];
+          const ccaGenRate = ccaPlan.generationRate;
+
+          // IOU bundled rates are typically: ~40-50% generation + ~50-60% delivery
+          // Estimate delivery-only rate from IOU bundled rate
+          let iouDeliveryRate = 0.12; // Default delivery estimate
+
+          if (rateDetails?.ev?.rate) {
+            // If IOU has an EV rate, estimate delivery as 50% of bundled rate
+            iouDeliveryRate = rateDetails.ev.rate * 0.5;
+          } else if (rateDetails?.tou[0]) {
+            // Use lowest TOU rate and estimate delivery as 50% of that
+            const lowestBundledRate = extractLowestRate([rateDetails.tou[0].structure]);
+            iouDeliveryRate = lowestBundledRate * 0.5;
+          }
+
+          evRate = ccaGenRate + iouDeliveryRate;
+          rateBreakdown = {
+            ccaGeneration: ccaGenRate,
+            iouDelivery: iouDeliveryRate,
+            total: evRate,
+            source: 'CCA generation + estimated IOU delivery'
+          };
+        } else {
+          // No CCA: Use IOU bundled rate (generation + delivery)
+          evRate = rateDetails?.ev?.rate ||
+                  (rateDetails?.tou[0] ? extractLowestRate([rateDetails.tou[0].structure]) : 0.13);
+          rateBreakdown = {
+            total: evRate,
+            source: rateDetails?.ev ? 'IOU EV rate' : 'IOU lowest TOU rate'
+          };
+        }
+
         const teslaModelYCost = 75 * evRate;
         const fordMachECost = 88 * evRate;
 
@@ -793,6 +700,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             address,
             coordinates: coords,
             utility: utilityInfo,
+            cca: ccaInfo,
             rates: rateDetails,
             generationMix,
             region,
@@ -805,7 +713,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                 batterySize: 88,
                 cost: fordMachECost
               },
-              rateUsed: evRate
+              rateUsed: evRate,
+              rateBreakdown: rateBreakdown  // Show how rate was calculated
             }
           }
         });
