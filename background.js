@@ -3,9 +3,11 @@ import { IOUs } from './data/iou-data.js';
 import { CCAs } from './data/cca-data.js';
 import { CCA_BOUNDARIES } from './data/cca-boundaries.js';
 
-// API Key management - users should get their own free key from OpenEI
-// Sign up at: https://openei.org/services/api/signup/
-const DEFAULT_OPENEI_KEY = 'DEMO'; // Fallback key (limited usage)
+// API Key management
+// IMPORTANT: This is a shared demo key with rate limits. For production use or
+// heavy usage, get your own free key from: https://openei.org/services/api/signup/
+// You can override this by setting your own key in chrome.storage.local.openEIApiKey
+const DEFAULT_OPENEI_KEY = '1vVZfTwf5QIHPSzxRByWnFMt52g9aQHgXbDf0wW8';
 
 let wattTimeToken = null;
 let tokenExpiry = null;
@@ -13,7 +15,12 @@ let tokenExpiry = null;
 // Get OpenEI API key from storage or use default
 async function getOpenEIKey() {
   const stored = await chrome.storage.local.get('openEIApiKey');
-  return stored.openEIApiKey || DEFAULT_OPENEI_KEY;
+  if (stored.openEIApiKey) {
+    console.log('Using user-provided OpenEI API key');
+    return stored.openEIApiKey;
+  }
+  console.log('Using default OpenEI API key (consider getting your own at https://openei.org)');
+  return DEFAULT_OPENEI_KEY;
 }
 
 // Legacy constant name for backward compatibility - now imported from iou-data.js
