@@ -8,12 +8,27 @@
   let currentPropertyData = null;
   let isProcessing = false;
   let hasShownSearchPageMessage = false;
+  let checkInterval = null;
 
   function init() {
     console.log('⚡ Energy Info Extension: Initialized');
-    setInterval(checkForPropertyData, CONFIG.CHECK_INTERVAL);
+
+    // Clear any existing interval to prevent memory leaks
+    if (checkInterval) {
+      clearInterval(checkInterval);
+    }
+
+    checkInterval = setInterval(checkForPropertyData, CONFIG.CHECK_INTERVAL);
     setTimeout(checkForPropertyData, 2000);
   }
+
+  // Add cleanup on page unload to prevent memory leaks
+  window.addEventListener('beforeunload', () => {
+    if (checkInterval) {
+      clearInterval(checkInterval);
+      checkInterval = null;
+    }
+  });
 
   function checkForPropertyData() {
     if (isProcessing) return;
@@ -97,9 +112,15 @@
         console.log('⚡ JSON-LD parsing error:', e.message);
       }
     }
-    
+
     // Method 2: Try to extract from URL
-    const urlMatch = window.location.pathname.match(/\/homedetails\/(.+?)\/(\d+)_zpid/);
+    // Validate pathname length to prevent ReDoS attacks
+    if (window.location.pathname.length > 500) {
+      console.warn('⚡ Pathname too long, skipping URL parse');
+      return null;
+    }
+
+    const urlMatch = window.location.pathname.match(/\/homedetails\/([^/]+)\/(\d+)_zpid/);
     if (urlMatch) {
       const addressSlug = urlMatch[1];
       const addressParts = addressSlug.split('-');

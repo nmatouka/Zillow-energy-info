@@ -25,6 +25,16 @@ document.addEventListener('DOMContentLoaded', async function() {
   
   // Check WattTime configuration status
   chrome.runtime.sendMessage({ action: 'checkWattTimeStatus' }, (response) => {
+    if (chrome.runtime.lastError) {
+      console.error('Runtime error:', chrome.runtime.lastError);
+      return;
+    }
+
+    if (!response) {
+      console.error('No response received from background script');
+      return;
+    }
+
     if (response.configured) {
       wattTimeStatus.className = 'status active';
       wattTimeStatus.textContent = `✓ WattTime configured (${response.username})`;
@@ -73,12 +83,24 @@ document.addEventListener('DOMContentLoaded', async function() {
     }, (response) => {
       loginBtn.disabled = false;
       loginBtn.textContent = 'Login';
-      
+
+      if (chrome.runtime.lastError) {
+        console.error('Runtime error:', chrome.runtime.lastError);
+        loginMessage.innerHTML = '<div class="error-message">Connection error. Please try again.</div>';
+        return;
+      }
+
+      if (!response) {
+        console.error('No response received from background script');
+        loginMessage.innerHTML = '<div class="error-message">No response from extension. Please try again.</div>';
+        return;
+      }
+
       if (response.success) {
         loginMessage.innerHTML = '<div class="success-message">✓ Login successful! Credentials saved.</div>';
         wattTimeStatus.className = 'status active';
         wattTimeStatus.textContent = `✓ WattTime configured (${username})`;
-        
+
         // Hide form after successful login
         setTimeout(() => {
           wattTimeForm.style.display = 'none';
@@ -120,12 +142,24 @@ document.addEventListener('DOMContentLoaded', async function() {
     }, (response) => {
       registerBtn.disabled = false;
       registerBtn.textContent = 'Register WattTime Account';
-      
+
+      if (chrome.runtime.lastError) {
+        console.error('Runtime error:', chrome.runtime.lastError);
+        registerMessage.innerHTML = '<div class="error-message">Connection error. Please try again.</div>';
+        return;
+      }
+
+      if (!response) {
+        console.error('No response received from background script');
+        registerMessage.innerHTML = '<div class="error-message">No response from extension. Please try again.</div>';
+        return;
+      }
+
       if (response.success) {
         registerMessage.innerHTML = '<div class="success-message">✓ WattTime account created successfully! Credentials saved.</div>';
         wattTimeStatus.className = 'status active';
         wattTimeStatus.textContent = `✓ WattTime configured (${username})`;
-        
+
         // Hide form after successful registration
         setTimeout(() => {
           wattTimeForm.style.display = 'none';

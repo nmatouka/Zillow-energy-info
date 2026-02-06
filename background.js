@@ -12,6 +12,36 @@ const DEFAULT_OPENEI_KEY = '1vVZfTwf5QIHPSzxRByWnFMt52g9aQHgXbDf0wW8';
 let wattTimeToken = null;
 let tokenExpiry = null;
 
+// Authentication retry tracking to prevent account lockout
+let authFailures = 0;
+const MAX_AUTH_FAILURES = 3;
+const BACKOFF_TIME_MS = 60000; // 1 minute
+let lastAuthAttempt = 0;
+
+// Simple rate limiter to prevent API abuse
+class RateLimiter {
+  constructor(minInterval = 2000) {
+    this.minInterval = minInterval;
+    this.lastCall = 0;
+  }
+
+  async waitIfNeeded() {
+    const now = Date.now();
+    const timeSinceLastCall = now - this.lastCall;
+
+    if (timeSinceLastCall < this.minInterval) {
+      const waitTime = this.minInterval - timeSinceLastCall;
+      await new Promise(resolve => setTimeout(resolve, waitTime));
+    }
+
+    this.lastCall = Date.now();
+  }
+}
+
+// Create rate limiters for different APIs
+const openEILimiter = new RateLimiter(2000); // 2 seconds between OpenEI calls
+const nominatimLimiter = new RateLimiter(1000); // 1 second for Nominatim (their requirement)
+
 // Get OpenEI API key from storage or use default
 async function getOpenEIKey() {
   const stored = await chrome.storage.local.get('openEIApiKey');
@@ -72,6 +102,16 @@ async function registerWattTimeUser(username, password, email, org) {
 
 // Authenticate with WattTime using username and password (only during registration/login)
 async function authenticateWattTimeWithCredentials(username, password) {
+  // Prevent rapid retry after failures to avoid account lockout
+  const timeSinceLastAttempt = Date.now() - lastAuthAttempt;
+  if (authFailures >= MAX_AUTH_FAILURES && timeSinceLastAttempt < BACKOFF_TIME_MS) {
+    console.log('Too many auth failures, backing off for 1 minute');
+    const remainingTime = Math.ceil((BACKOFF_TIME_MS - timeSinceLastAttempt) / 1000);
+    throw new Error(`Too many failed login attempts. Please wait ${remainingTime} seconds before retrying.`);
+  }
+
+  lastAuthAttempt = Date.now();
+
   try {
     const response = await fetch('https://api.watttime.org/login', {
       method: 'GET',
@@ -80,11 +120,17 @@ async function authenticateWattTimeWithCredentials(username, password) {
       }
     });
 
-    if (!response.ok) throw new Error('WattTime auth failed');
+    if (!response.ok) {
+      authFailures++;
+      throw new Error('Invalid username or password');
+    }
 
     const data = await response.json();
     const token = data.token;
     const expiry = Date.now() + (23 * 60 * 60 * 1000); // 23 hours
+
+    // Reset failure count on success
+    authFailures = 0;
 
     // Update in-memory token
     wattTimeToken = token;
@@ -99,7 +145,7 @@ async function authenticateWattTimeWithCredentials(username, password) {
     return token;
   } catch (error) {
     console.error('WattTime authentication error:', error);
-    return null;
+    throw error;
   }
 }
 
@@ -226,6 +272,9 @@ async function getGenerationMix(region) {
 // Get utility information from OpenEI
 async function getUtilityInfo(lat, lon) {
   try {
+    // Apply rate limiting
+    await openEILimiter.waitIfNeeded();
+
     const apiKey = await getOpenEIKey();
     const response = await fetch(
       `https://api.openei.org/utility_rates?version=8&format=json&api_key=${apiKey}&lat=${lat}&lon=${lon}&limit=1`
@@ -363,6 +412,9 @@ async function detectCCA(lat, lon, iouName) {
 // Get detailed rate information including TOU and EV rates
 async function getRateDetails(utilityId, lat, lon, utilityName) {
   try {
+    // Apply rate limiting
+    await openEILimiter.waitIfNeeded();
+
     const apiKey = await getOpenEIKey();
     const response = await fetch(
       `https://api.openei.org/utility_rates?version=8&format=json&api_key=${apiKey}&lat=${lat}&lon=${lon}&sector=Residential`
@@ -556,6 +608,9 @@ function processTOUStructure(structure) {
 // Geocode address
 async function geocodeAddress(address) {
   try {
+    // Apply rate limiting (Nominatim requires 1 req/sec max)
+    await nominatimLimiter.waitIfNeeded();
+
     // Using OpenStreetMap Nominatim (free, no API key needed)
     const response = await fetch(
       `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address)}&limit=1`,
@@ -586,13 +641,21 @@ async function geocodeAddress(address) {
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === 'registerWattTime') {
     (async () => {
-      const result = await registerWattTimeUser(
-        request.username,
-        request.password,
-        request.email,
-        request.org
-      );
-      sendResponse(result);
+      try {
+        const result = await registerWattTimeUser(
+          request.username,
+          request.password,
+          request.email,
+          request.org
+        );
+        sendResponse(result);
+      } catch (error) {
+        console.error('Error in registerWattTime:', error);
+        sendResponse({
+          success: false,
+          error: error.message || 'Unknown error occurred during registration'
+        });
+      }
     })();
     return true;
   }
@@ -603,17 +666,13 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         // Authenticate and get token (password is NOT stored)
         const token = await authenticateWattTimeWithCredentials(request.username, request.password);
 
-        if (token) {
-          // Login successful - token and username (for display) are stored
-          await chrome.storage.local.set({
-            wattTimeUsername: request.username
-            // Token already stored by authenticateWattTimeWithCredentials
-          });
+        // Login successful - token and username (for display) are stored
+        await chrome.storage.local.set({
+          wattTimeUsername: request.username
+          // Token already stored by authenticateWattTimeWithCredentials
+        });
 
-          sendResponse({ success: true });
-        } else {
-          sendResponse({ success: false, error: 'Invalid username or password' });
-        }
+        sendResponse({ success: true });
       } catch (error) {
         console.error('Login test error:', error);
         sendResponse({ success: false, error: error.message });
@@ -624,13 +683,21 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   
   if (request.action === 'checkWattTimeStatus') {
     (async () => {
-      const stored = await chrome.storage.local.get(['wattTimeToken', 'wattTimeUsername', 'wattTimeTokenExpiry']);
-      const isConfigured = stored.wattTimeToken && stored.wattTimeTokenExpiry && Date.now() < stored.wattTimeTokenExpiry;
+      try {
+        const stored = await chrome.storage.local.get(['wattTimeToken', 'wattTimeUsername', 'wattTimeTokenExpiry']);
+        const isConfigured = stored.wattTimeToken && stored.wattTimeTokenExpiry && Date.now() < stored.wattTimeTokenExpiry;
 
-      sendResponse({
-        configured: isConfigured,
-        username: stored.wattTimeUsername
-      });
+        sendResponse({
+          configured: isConfigured,
+          username: stored.wattTimeUsername
+        });
+      } catch (error) {
+        console.error('Error in checkWattTimeStatus:', error);
+        sendResponse({
+          configured: false,
+          error: error.message || 'Unknown error occurred'
+        });
+      }
     })();
     return true;
   }
